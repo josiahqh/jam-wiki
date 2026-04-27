@@ -1,0 +1,72 @@
+name: "Assign Parts"
+
+on:
+  workflow_dispatch:
+    inputs:
+      song_slug:
+        description: "Song file slug (e.g. superstition)"
+        required: true
+        type: string
+      assignments:
+        description: |
+          Part assignments as CSV rows: Member,Instrument,Role,Focus
+          One row per line. Example:
+          Alex,Guitar,Rhythm,Staccato chords between clavinet hits
+          Sam,Bass,Foundation,Lock with kick on beats 1 and 3
+        required: true
+        type: string
+
+jobs:
+  assign-parts:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update part assignments
+        run: |
+          FILE="_repertoire/${{ inputs.song_slug }}.md"
+          if [ ! -f "$FILE" ]; then
+            echo "Error: $FILE not found"; exit 1
+          fi
+
+          python3 << 'PYTHON'
+          import re, sys
+
+          with open("${{ inputs.song_slug }}", "r") as f:
+              content = f.read()
+
+          # Build new table
+          rows = """${{ inputs.assignments }}""".strip().split("\n")
+          table = "| Member | Instrument | Role | Focus This Session |\n"
+          table += "|--------|------------|------|--------------------|\n"
+          for row in rows:
+              cols = row.split(",", 3)
+              while len(cols) < 4:
+                  cols.append("")
+              table += f"| {cols[0].strip()} | {cols[1].strip()} | {cols[2].strip()} | {cols[3].strip()} |\n"
+
+          # Replace existing Part Assignments table
+          pattern = r"(## Part Assignments\n\n)(\|.*\n)+"
+          replacement = f"## Part Assignments\n\n{table}"
+          new_content = re.sub(pattern, replacement, content, flags=re.MULTILINE)
+
+          with open("_repertoire/${{ inputs.song_slug }}.md", "w") as f:
+              f.write(new_content)
+          PYTHON
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Assign parts: ${{ inputs.song_slug }}"
+          branch: "assign-parts/${{ inputs.song_slug }}"
+          title: "Part assignments updated: ${{ inputs.song_slug }}"
+          body: |
+            Part assignments updated via workflow.
+
+            ```
+            ${{ inputs.assignments }}
+            ```

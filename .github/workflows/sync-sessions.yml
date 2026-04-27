@@ -1,0 +1,106 @@
+name: "Sync Session Log"
+
+on:
+  issues:
+    types: [closed]
+
+jobs:
+  sync-session:
+    if: contains(github.event.issue.labels.*.name, 'session-log')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract session data and generate file
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          python3 << 'PYTHON'
+          import os, re
+          from datetime import date
+
+          title = os.environ["ISSUE_TITLE"]
+          body  = os.environ["ISSUE_BODY"]
+          issue_number = os.environ["ISSUE_NUMBER"]
+          issue_url    = os.environ["ISSUE_URL"]
+
+          # Extract date from title (Session — YYYY-MM-DD)
+          date_match = re.search(r"(\d{4}-\d{2}-\d{2})", title)
+          session_date = date_match.group(1) if date_match else str(date.today())
+
+          # Extract sections from issue body
+          def extract_section(body, heading):
+              pattern = rf"## {re.escape(heading)}\s*\n(.*?)(?=\n## |\Z)"
+              match = re.search(pattern, body, re.DOTALL)
+              return match.group(1).strip() if match else "_Not recorded._"
+
+          attendees   = extract_section(body, "Date & Location")
+          songs       = extract_section(body, "Songs Practiced")
+          went_well   = extract_section(body, "What Went Well")
+          needs_work  = extract_section(body, "What Needs Work")
+          decisions   = extract_section(body, "Decisions Made")
+          next_plan   = extract_section(body, "Next Session Plan")
+
+          content = f"""---
+          title: "Session — {session_date}"
+          date: {session_date}
+          attendees: []
+          songs: []
+          highlights: ""
+          parent: Sessions
+          nav_order: 1
+          source_issue: {issue_number}
+          ---
+
+          # Session — {session_date}
+
+          > Promoted from [GitHub Issue #{issue_number}]({issue_url})
+
+          {attendees}
+
+          ## Songs Practiced
+
+          {songs}
+
+          ## What Went Well
+
+          {went_well}
+
+          ## What Needs Work
+
+          {needs_work}
+
+          ## Decisions Made
+
+          {decisions}
+
+          ## Next Session Plan
+
+          {next_plan}
+          """
+
+          filename = f"_sessions/{session_date}.md"
+          with open(filename, "w") as f:
+              f.write(content)
+          print(f"Written: {filename}")
+          PYTHON
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Add session log: ${{ github.event.issue.title }}"
+          branch: "session/issue-${{ github.event.issue.number }}"
+          title: "Session log: ${{ github.event.issue.title }}"
+          body: |
+            Automatically generated from closed issue #${{ github.event.issue.number }}.
+
+            Please review content and merge to publish to the wiki.

@@ -1,0 +1,158 @@
+name: "New Song"
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Song title"
+        required: true
+        type: string
+      artist:
+        description: "Artist name"
+        required: true
+        type: string
+      proposed_by:
+        description: "Proposed by (your name)"
+        required: true
+        type: string
+      status:
+        description: "Initial status"
+        required: true
+        type: choice
+        default: "backlog"
+        options:
+          - backlog
+          - actively-learning
+          - performance-ready
+          - shelved
+      key:
+        description: "Key (e.g. A minor, G major, D Dorian)"
+        required: false
+        type: string
+      tempo:
+        description: "Tempo (BPM)"
+        required: false
+        type: string
+      time_signature:
+        description: "Time signature"
+        required: false
+        default: "4/4"
+        type: string
+      genre:
+        description: "Genre"
+        required: false
+        type: string
+      difficulty:
+        description: "Difficulty"
+        required: false
+        type: choice
+        default: "intermediate"
+        options:
+          - beginner
+          - intermediate
+          - advanced
+      musical_focus:
+        description: "Primary musical concept (must match a slug in _concepts/)"
+        required: false
+        type: string
+      musical_focus_secondary:
+        description: "Secondary musical concept (optional)"
+        required: false
+        type: string
+
+jobs:
+  create-song:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate song slug and file
+        id: generate
+        run: |
+          SLUG=$(echo "${{ inputs.title }}" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//' | sed 's/-$//')
+          DATE=$(date +%Y-%m-%d)
+          FILENAME="_repertoire/${SLUG}.md"
+          echo "slug=${SLUG}" >> $GITHUB_OUTPUT
+          echo "filename=${FILENAME}" >> $GITHUB_OUTPUT
+          echo "date=${DATE}" >> $GITHUB_OUTPUT
+
+      - name: Create song file
+        run: |
+          cat > "${{ steps.generate.outputs.filename }}" << 'FRONTMATTER_END'
+          ---
+          title: "${{ inputs.title }}"
+          artist: "${{ inputs.artist }}"
+          proposed_by: "${{ inputs.proposed_by }}"
+          date_proposed: ${{ steps.generate.outputs.date }}
+          status: ${{ inputs.status }}
+          key: "${{ inputs.key }}"
+          tempo: ${{ inputs.tempo || 0 }}
+          time_signature: "${{ inputs.time_signature }}"
+          genre: "${{ inputs.genre }}"
+          difficulty: ${{ inputs.difficulty }}
+          musical_focus: "${{ inputs.musical_focus }}"
+          musical_focus_secondary: "${{ inputs.musical_focus_secondary }}"
+          target_practice_date:
+          tags: []
+          parent: Repertoire
+          nav_order: 50
+          ---
+          FRONTMATTER_END
+
+          cat >> "${{ steps.generate.outputs.filename }}" << 'BODY_END'
+
+          # ${{ inputs.title }} — ${{ inputs.artist }}
+
+          ## Overview
+
+          _Why did we pick this song? What's exciting about it? Link to a reference recording._
+
+          ## Musical Focus
+
+          **Primary concept:** ${{ inputs.musical_focus }}
+
+          _What are we listening for?_
+
+          ## Key, Tempo & Structure
+
+          **Key:** ${{ inputs.key }} | **Tempo:** ${{ inputs.tempo }} BPM | **Time:** ${{ inputs.time_signature }}
+
+          | Section | Bars | Notes |
+          |---------|------|-------|
+          | | | |
+
+          ## Part Assignments
+
+          | Member | Instrument | Role | Focus |
+          |--------|------------|------|-------|
+          | | | | |
+
+          ## Session Log
+
+          _No sessions yet._
+
+          ## Resources
+
+          | Type | Link | Notes |
+          |------|------|-------|
+          | Reference recording | | |
+          BODY_END
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Add song: ${{ inputs.title }} by ${{ inputs.artist }}"
+          branch: "new-song/${{ steps.generate.outputs.slug }}"
+          title: "New song: ${{ inputs.title }} — ${{ inputs.artist }}"
+          body: |
+            Added by **${{ inputs.proposed_by }}** via the New Song workflow.
+
+            - **Status:** ${{ inputs.status }}
+            - **Key:** ${{ inputs.key }}
+            - **Musical focus:** ${{ inputs.musical_focus }}
+
+            Please review the front matter and fill in the Overview section before merging.

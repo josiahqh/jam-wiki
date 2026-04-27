@@ -1,0 +1,103 @@
+name: "New Concept"
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Concept title (e.g. Syncopation)"
+        required: true
+        type: string
+      category:
+        description: "Category"
+        required: true
+        type: choice
+        options:
+          - rhythm
+          - harmony
+          - melody
+          - dynamics
+          - form
+          - texture
+      difficulty_range:
+        description: "Difficulty range (e.g. beginner–intermediate)"
+        required: false
+        type: string
+      summary:
+        description: "One-sentence summary"
+        required: true
+        type: string
+
+jobs:
+  create-concept:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate slug
+        id: generate
+        run: |
+          SLUG=$(echo "${{ inputs.title }}" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/--*/-/g' | sed 's/^-//' | sed 's/-$//')
+          echo "slug=${SLUG}" >> $GITHUB_OUTPUT
+
+      - name: Create concept file
+        run: |
+          cat > "_concepts/${{ steps.generate.outputs.slug }}.md" << EOF
+          ---
+          title: "${{ inputs.title }}"
+          slug: ${{ steps.generate.outputs.slug }}
+          category: ${{ inputs.category }}
+          difficulty_range: "${{ inputs.difficulty_range }}"
+          summary: "${{ inputs.summary }}"
+          parent: Concepts
+          nav_order: 50
+          ---
+
+          # ${{ inputs.title }}
+
+          **Category:** ${{ inputs.category }} | **Difficulty:** ${{ inputs.difficulty_range }}
+
+          > ${{ inputs.summary }}
+
+          ---
+
+          ## What It Is
+
+          _Explain the concept in plain language. What is it? When does it happen? Why does it matter?_
+
+          ## Why It Matters to Us
+
+          _How does this concept connect to what we play or want to play?_
+
+          ## In Our Repertoire
+
+          {% assign songs = site.repertoire | where_exp: "s", "s.index != true" | where: "musical_focus", page.slug %}
+          {% if songs.size > 0 %}
+          | Song | Artist | Status |
+          |------|--------|--------|{% for s in songs %}
+          | [{{ s.title }}]({{ s.url | relative_url }}) | {{ s.artist }} | {{ s.status }} |{% endfor %}
+          {% else %}
+          *No songs currently linked to this concept.*
+          {% endif %}
+
+          ## Listening
+
+          _Add recommended recordings that illuminate this concept._
+          EOF
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Add concept: ${{ inputs.title }}"
+          branch: "new-concept/${{ steps.generate.outputs.slug }}"
+          title: "New concept: ${{ inputs.title }}"
+          body: |
+            New concept page added via workflow.
+
+            - **Category:** ${{ inputs.category }}
+            - **Summary:** ${{ inputs.summary }}
+
+            Please fill in the "What It Is" and "Why It Matters" sections before merging.

@@ -1,0 +1,53 @@
+name: "Update Song Status"
+
+on:
+  workflow_dispatch:
+    inputs:
+      song_slug:
+        description: "Song file slug (e.g. superstition — the filename without .md)"
+        required: true
+        type: string
+      new_status:
+        description: "New status"
+        required: true
+        type: choice
+        options:
+          - backlog
+          - actively-learning
+          - performance-ready
+          - shelved
+      reason:
+        description: "Reason for the change (optional — goes in PR description)"
+        required: false
+        type: string
+
+jobs:
+  update-status:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update status field
+        run: |
+          FILE="_repertoire/${{ inputs.song_slug }}.md"
+          if [ ! -f "$FILE" ]; then
+            echo "Error: $FILE does not exist"
+            exit 1
+          fi
+          sed -i "s/^status: .*/status: ${{ inputs.new_status }}/" "$FILE"
+          echo "Updated status in $FILE"
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Update status: ${{ inputs.song_slug }} → ${{ inputs.new_status }}"
+          branch: "update-status/${{ inputs.song_slug }}-${{ inputs.new_status }}"
+          title: "Status update: ${{ inputs.song_slug }} → ${{ inputs.new_status }}"
+          body: |
+            Status changed to **${{ inputs.new_status }}**.
+
+            ${{ inputs.reason }}
