@@ -42,6 +42,20 @@ defaults:
   - scope: { path: "" }
     values: { layout: default }
 
+# ── Just the Docs: register collections for sidebar navigation ───────────────
+just_the_docs:
+  collections:
+    repertoire:
+      name: Repertoire
+    sessions:
+      name: Sessions
+    members:
+      name: Members
+    gear:
+      name: Gear
+    concepts:
+      name: Concepts
+
 # ── Just the Docs settings ───────────────────────────────────────────────────
 color_scheme: light
 search_enabled: true
